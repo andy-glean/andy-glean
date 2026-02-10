@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glean object map</title>
+<style>
+  :root {
+    --bg: #f8f8f6;
+    --sidebar-bg: #1a1a2e;
+    --sidebar-text: #c4c4d4;
+    --sidebar-active: #ffffff;
+    --sidebar-hover: #2a2a4e;
+    --card-bg: #ffffff;
+    --border: #e2e2e2;
+    --text: #1a1a1a;
+    --text-secondary: #666;
+    --accent: #4f46e5;
+    --accent-light: #eef2ff;
+    --tag-bg: #f0f0f0;
+    --relationship-in: #059669;
+    --relationship-out: #d97706;
+    --relationship-sibling: #7c3aed;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 260px;
+    min-width: 260px;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-text);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .sidebar-header {
+    padding: 20px 20px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .sidebar-header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -0.01em;
+  }
+
+  .sidebar-header p {
+    font-size: 11px;
+    color: var(--sidebar-text);
+    margin-top: 4px;
+    opacity: 0.7;
+  }
+
+  .sidebar-search {
+    padding: 12px 16px;
+  }
+
+  .sidebar-search input {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .sidebar-search input::placeholder { color: rgba(255,255,255,0.3); }
+  .sidebar-search input:focus { border-color: var(--accent); background: rgba(255,255,255,0.1); }
+
+  .sidebar-nav { flex: 1; padding: 8px 0; overflow-y: auto; }
+
+  .nav-section {
+    margin-bottom: 2px;
+  }
+
+  .nav-section-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sidebar-text);
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .nav-section-header:hover { color: #fff; background: var(--sidebar-hover); }
+  .nav-section-header.active { color: var(--sidebar-active); }
+
+  .nav-section-header .arrow {
+    font-size: 10px;
+    transition: transform 0.2s;
+    opacity: 0.5;
+  }
+
+  .nav-section-header.expanded .arrow { transform: rotate(90deg); }
+
+  .nav-section-header .count {
+    margin-left: auto;
+    font-size: 11px;
+    opacity: 0.4;
+    font-weight: 400;
+  }
+
+  .nav-items {
+    display: none;
+    padding: 2px 0;
+  }
+
+  .nav-items.show { display: block; }
+
+  .nav-item {
+    padding: 5px 16px 5px 36px;
+    font-size: 12.5px;
+    cursor: pointer;
+    color: var(--sidebar-text);
+    transition: all 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nav-item:hover { color: #fff; background: var(--sidebar-hover); }
+  .nav-item.active { color: var(--accent); background: rgba(79,70,229,0.1); }
+
+  .sidebar-footer {
+    padding: 12px 16px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px;
+    opacity: 0.4;
+  }
+
+  /* ── Main ── */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: #fff;
+    min-height: 48px;
+  }
+
+  .breadcrumb {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .breadcrumb span { cursor: pointer; }
+  .breadcrumb span:hover { color: var(--accent); }
+  .breadcrumb .sep { margin: 0 6px; opacity: 0.4; }
+  .breadcrumb .current { color: var(--text); font-weight: 500; }
+
+  .view-toggles {
+    margin-left: auto;
+    display: flex;
+    gap: 4px;
+  }
+
+  .view-toggle {
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--text-secondary);
+  }
+
+  .view-toggle.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .content-area {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+  }
+
+  /* ── Domain view ── */
+  .domain-view {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .domain-header {
+    margin-bottom: 24px;
+  }
+
+  .domain-header h2 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .domain-header p {
+    font-size: 14px;
+    color: var(--text-secondary);
+  }
+
+  .subgroup {
+    margin-bottom: 28px;
+  }
+
+  .subgroup-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .object-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+
+  .object-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+  }
+
+  .object-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 2px 8px rgba(79,70,229,0.08);
+    transform: translateY(-1px);
+  }
+
+  .object-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(79,70,229,0.15);
+  }
+
+  .object-card h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .object-card p {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .object-card .rel-count {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: var(--tag-bg);
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+
+  /* ── Detail panel ── */
+  .detail-panel {
+    width: 380px;
+    min-width: 380px;
+    border-left: 1px solid var(--border);
+    background: #fff;
+    overflow-y: auto;
+    display: none;
+    flex-direction: column;
+  }
+
+  .detail-panel.open { display: flex; }
+
+  .detail-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    border: none;
+    background: none;
+    font-size: 18px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+  }
+
+  .detail-close:hover { background: var(--tag-bg); }
+
+  .detail-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+
+  .detail-domain-tag {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--accent-light);
+    padding: 2px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 8px;
+  }
+
+  .detail-header h2 {
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .detail-header .subgroup-tag {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  .detail-body { padding: 20px; flex: 1; }
+
+  .detail-section {
+    margin-bottom: 20px;
+  }
+
+  .detail-section h4 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  .detail-section p {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  .detail-section .no-desc {
+    font-style: italic;
+    color: #aaa;
+    font-size: 13px;
+  }
+
+  /* ── Relationship chips ── */
+  .rel-group {
+    margin-bottom: 14px;
+  }
+
+  .rel-group-label {
+    font-size: 11px;
+    font-weight: 500;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rel-group-label .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .rel-group-label.uses-label .dot { background: var(--relationship-out); }
+  .rel-group-label.used-by-label .dot { background: var(--relationship-in); }
+  .rel-group-label.sibling-label .dot { background: var(--relationship-sibling); }
+
+  .rel-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rel-chip {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 1px solid var(--border);
+    background: #fafafa;
+    color: var(--text);
+  }
+
+  .rel-chip:hover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+    color: var(--accent);
+  }
+
+  .rel-chip .chip-domain {
+    font-size: 10px;
+    color: var(--text-secondary);
+    margin-left: 4px;
+  }
+
+  /* ── All objects view ── */
+  .all-objects-view {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .all-objects-view h2 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .all-objects-view > p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin-bottom: 20px;
+  }
+
+  .stats-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    flex: 1;
+  }
+
+  .stat-card .stat-num {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .stat-card .stat-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  /* ── Relationship matrix mini ── */
+  .matrix-section {
+    margin-top: 24px;
+  }
+
+  .matrix-section h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+
+  .matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .matrix-table th, .matrix-table td {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    text-align: center;
+  }
+
+  .matrix-table th {
+    background: var(--tag-bg);
+    font-weight: 600;
+    font-size: 11px;
+  }
+
+  .matrix-table td.has-rels {
+    background: var(--accent-light);
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .matrix-table td.has-rels:hover {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .sidebar { width: 220px; min-width: 220px; }
+    .detail-panel { width: 300px; min-width: 300px; }
+    .object-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-header">
+    <h1>Glean object map</h1>
+    <p>Product taxonomy &amp; relationships</p>
+  </div>
+  <div class="sidebar-search">
+    <input type="text" id="search" placeholder="Search objects..." />
+  </div>
+  <div class="sidebar-nav" id="sidebarNav"></div>
+  <div class="sidebar-footer">Workshop output &middot; v0.1</div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <div class="breadcrumb" id="breadcrumb">
+      <span class="current">Overview</span>
+    </div>
+    <div class="view-toggles">
+      <button class="view-toggle active" data-view="overview">Overview</button>
+      <button class="view-toggle" data-view="matrix">Relationship matrix</button>
+    </div>
+  </div>
+  <div class="content-area" id="contentArea">
+    <!-- Populated by JS -->
+  </div>
+</div>
+
+<script>
+// ──────────────────────────────────────────────
+//  DATA MODEL
+// ──────────────────────────────────────────────
+
+const domains = [
+  {
+    id: "under-layers",
+    name: "Under layers",
+    description: "The foundational infrastructure, AI primitives, and integration layer that everything else is built on.",
+    subgroups: [
+      {
+        name: "Agent & AI fundamentals",
+        objects: [
+          { id: "knowledge-source-fund", name: "Knowledge source", description: "A body of content that an agent can reference to produce its responses." },
+          { id: "sources", name: "Sources", description: "The origin systems or documents from which content is drawn." },
+          { id: "citations", name: "Citations", description: "References linking an LLM's response back to the specific source documents it drew from." },
+          { id: "llm", name: "LLM", description: "The large language model (e.g. GPT, Claude) that powers Assistant/agent's natural language understanding and generation." },
+          { id: "tokens", name: "Tokens", description: "The units of text that LLMs process, which determine input/output limits and usage costs." },
+          { id: "memories", name: "Memories", description: "Information and context Assistant remembers about each user and references to personalize responses." }
+        ]
+      },
+      {
+        name: "Glean infrastructure & graphs",
+        objects: [
+          { id: "knowledge-graph", name: "Glean knowledge graph", description: "Glean's proprietary graph of entities, relationships, and organizational context built from connected data sources." },
+          { id: "context-graph", name: "Context graph", description: "A dynamic representation of how people, content, and activity relate to each other." },
+          { id: "activity-graph", name: "Activity graph", description: "Glean's model of user interactions (views, edits, shares)." }
+        ]
+      },
+      {
+        name: "Protocols & servers",
+        objects: [
+          { id: "mcp-host", name: "MCP host", description: "Glean acting as the execution layer for external/connected MCP servers." },
+          { id: "mcp-server", name: "MCP server", description: "Glean-hosted Model Context Protocol servers that expose Glean's capabilities (search, actions) as tools for agents." },
+          { id: "a2a-server", name: "A2A server", description: "A server implementing Google's Agent-to-Agent protocol, enabling agents to discover and communicate with each other." }
+        ]
+      },
+      {
+        name: "Data & integration",
+        objects: [
+          { id: "data-sources", name: "Data sources", description: "Apps where a company's information lives; connectors are the integrations Glean uses to sync that info." },
+          { id: "connectors", name: "Connectors", description: "The integration layer Glean uses to sync data from external apps into the platform." },
+          { id: "app-integration", name: "App", description: "An external application connected to Glean as a data source or action target." },
+          { id: "data", name: "Data", description: "The raw information synced into Glean from connected sources." },
+          { id: "browser", name: "Browser", description: "The browser as an interface and data layer for Glean's extension and embedded experiences." }
+        ]
+      },
+      {
+        name: "Credits & usage",
+        objects: [
+          { id: "flexcredits", name: "FlexCredits", description: "Shared credits that pay per use for advanced Glean features like agents, Deep Research, and premium Assistant queries." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "core-product",
+    name: "Core product concepts",
+    description: "The primary surfaces, features, and interaction patterns that users encounter across Glean.",
+    subgroups: [
+      {
+        name: "Surfaces & entry points",
+        objects: [
+          { id: "embedded-integrations", name: "Embedded integrations", description: "Glean experiences embedded inside other tools (like Zendesk or Service Cloud) that help you search, summarize, and take action without leaving the host app." },
+          { id: "browser-extension", name: "Browser extension", description: "Floating context-aware widget that delivers company-specific knowledge, explanations, and writing assistance." },
+          { id: "meeting", name: "Meeting (home page)", description: "A scheduled calendar event that Glean can surface (and, when available, make searchable and summarizable via notes/transcripts)." },
+          { id: "inbox", name: "Inbox", description: "A personal feed where Glean delivers items that need your attention—like updates, recommended content, or agent outputs." },
+          { id: "quick-chat", name: "Quick chat (desktop)", description: "Floating Assistant window that will always be on top of all other windows from other applications until user closes it." }
+        ]
+      },
+      {
+        name: "Work-in-progress & output",
+        objects: [
+          { id: "drafts", name: "Drafts", description: "Saved, not-yet-sent work-in-progress outputs (like messages, emails, or documents) that you can return to and finish later." },
+          { id: "scripts", name: "Scripts", description: "Step-by-step, reusable talk tracks or instructions (often for calls, demos, or support flows) saved as reference content." },
+          { id: "tasks-product", name: "Tasks", description: "A place to kick off and orchestrate asynchronous work and track to their completion." }
+        ]
+      },
+      {
+        name: "Signals & notifications",
+        objects: [
+          { id: "alerts", name: "Alerts", description: "Attention-getting signals that something needs review or action (often triggered by a rule, threshold, or event)." },
+          { id: "notifications", name: "Notifications", description: "Messages that inform you about something that happened in Glean (or an integration), delivered in-product or via a channel like email/Slack." }
+        ]
+      },
+      {
+        name: "Capabilities",
+        objects: [
+          { id: "tools", name: "Tools", description: "Callable capabilities (like search, document reading, or external app actions) that Assistant and agents use to retrieve information or perform tasks." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "people-roles",
+    name: "People & roles",
+    description: "The humans in the system—how they're organized, what roles they play, and how they're represented.",
+    subgroups: [
+      {
+        name: "Organizational structure",
+        objects: [
+          { id: "departments", name: "Departments", description: "Assembly of people who work in the same function, denoting reporting structure and expertise." },
+          { id: "teams", name: "Teams", description: "Assembly of people who collaborate together on work/mission/project. Can be fixed or temporal." },
+          { id: "org-chart", name: "Org chart", description: "Hierarchical visualization of organizational structure." }
+        ]
+      },
+      {
+        name: "Individual identity",
+        objects: [
+          { id: "people", name: "People", description: "Humans. In organizational or customer context, they have a relationship or agreement with the company." },
+          { id: "profile", name: "Profile", description: "A dedicated page displaying information about a teammate, including their role, team, contact information, and recent activity." },
+          { id: "user-teammate", name: "User / teammate", description: "Consumer or active participant in a system/tool/product." }
+        ]
+      },
+      {
+        name: "Administrative roles",
+        objects: [
+          { id: "moderator", name: "Moderator", description: "Person who has responsibility over content organization and/or presentation oversight. May have additional configuration privileges." },
+          { id: "admin", name: "Admin", description: "Person(s) responsible for the establishment and management of an app or system and/or often has configuration privileges." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "artifacts",
+    name: "Artifacts",
+    description: "The things Glean creates, indexes, or helps you work with — documents, images, generated content, and more.",
+    subgroups: [
+      {
+        name: "Glean-generated content",
+        objects: [
+          { id: "glean-transcript", name: "Glean generated meeting transcript", description: "An AI-generated transcript of a meeting, produced by Glean." },
+          { id: "glean-doc", name: "Glean generated doc", description: "A document generated by Glean's AI." },
+          { id: "canvas", name: "Canvas", description: "A surface for creating, editing, and iterating artifacts where you collaborate side-by-side with Assistant." },
+          { id: "html-artifact", name: "HTML artifact / app", description: "A generated HTML-based artifact that supports user interaction." },
+          { id: "image-gen", name: "Image gen", description: "A generated standalone image file that depicts a scene, object, or concept." },
+          { id: "psychic-task", name: "Psychic task", description: "AI-generated task suggestion from Glean's Psychic feature, created by mining your work and surfacing what it thinks are the most important things you might need to do." }
+        ]
+      },
+      {
+        name: "Document types",
+        objects: [
+          { id: "document-pdf", name: "Document / PDF", description: "A collection of words organized and formatted to communicate between teams." },
+          { id: "slide-deck", name: "Slide deck / slides", description: "A linear sequence of images and text, generally used in support of a presentation." },
+          { id: "contract", name: "Contract agreement", description: "Legally binding document that binds terms, conditions, and goods/services between two or more entities." },
+          { id: "invoice", name: "Invoice", description: "Statement of billing and cost of goods/services provided." },
+          { id: "doc", name: "Doc", description: "A generic document object." },
+          { id: "template", name: "Template", description: "A reusable starting structure for creating new content." }
+        ]
+      },
+      {
+        name: "Media & references",
+        objects: [
+          { id: "content", name: "Content", description: "A general umbrella for any piece of indexed or generated content in the system." },
+          { id: "announcement", name: "Announcement", description: "Feature for delivering organization-wide informational updates." },
+          { id: "image", name: "Image", description: "A visual media object — photo, diagram, screenshot, etc." },
+          { id: "link", name: "Link", description: "A vehicle to take you somewhere else." },
+          { id: "icon", name: "Icon", description: "Visual emblem that has specific significance and representation." },
+          { id: "files", name: "Files", description: "Generic file objects stored or indexed by the system." },
+          { id: "calendar-artifact", name: "Calendar", description: "Visual representation of time, in days/weeks/years. Container for scheduling and organizing events and meetings." },
+          { id: "task-list", name: "Task list", description: "Grouping of to-do items that belong together (may have order or not)." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "agents",
+    name: "Agents",
+    description: "The autonomous and semi-autonomous AI entities that do work on behalf of users — and the infrastructure that supports them.",
+    subgroups: [
+      {
+        name: "Agent types",
+        objects: [
+          { id: "a2a-agent", name: "A2A agent", description: "A third-party agent based on the Agent-to-Agent protocol by Google." },
+          { id: "3p-agent", name: "3P agent", description: "An agent from outside Glean's ecosystem that can be invoked by Glean." },
+          { id: "reasoning-agent", name: "Reasoning agent", description: "An agent that can think step-by-step and plan before taking actions, rather than just following fixed rules." },
+          { id: "workflow-agent", name: "Workflow agent", description: "An agent created through defining each step in a workflow so it follows a predictable behavior every time." },
+          { id: "auto-mode-agent", name: "Auto mode agent", description: "An agent that operates autonomously." },
+          { id: "sub-agent", name: "Sub-agent", description: "An agent called by another agent as a subset of its process." }
+        ]
+      },
+      {
+        name: "Agent infrastructure",
+        objects: [
+          { id: "agent-library", name: "Library", description: "The collection of all agents available to a user." },
+          { id: "knowledge-source-agent", name: "Knowledge source", description: "A scope of knowledge given to an agent to enable handling specialized tasks (from enterprise knowledge graph or local documents)." },
+          { id: "agent-orchestration", name: "Agent orchestration", description: "The system that coordinates multiple agents working together to complete a complex task." },
+          { id: "trigger", name: "Trigger", description: "An event or condition (e.g. a schedule or content event) that automatically starts an agent's execution." },
+          { id: "instructions", name: "Instructions", description: "The system prompt of an agent, defining its role, tone, goal, and behavior." }
+        ]
+      },
+      {
+        name: "Agent evaluation & monitoring",
+        objects: [
+          { id: "evals", name: "Evals", description: "Ability to evaluate agents through pre-defined metrics: a systematic test run on a fixed set of scenarios to measure quality." },
+          { id: "insights-agents", name: "Insights", description: "Analytics that show how the agent is being used." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "knowledge",
+    name: "Knowledge features",
+    description: "How knowledge is organized, curated, and made accessible beyond basic search.",
+    subgroups: [
+      {
+        name: "Knowledge organization",
+        objects: [
+          { id: "collection", name: "Collection", description: "Groupings of documents, links, or knowledge cards on a related topic for easy organization and sharing." },
+          { id: "go-links", name: "Go links", description: "Short, memorable URLs resolved by Glean, facilitating quick resource access and sharing." },
+          { id: "spaces", name: "Spaces", description: "A persistent workspace where you centralize all the relevant knowledge, Assistant conversations, and generated artifacts for a specific project, topic, or customer." },
+          { id: "answer", name: "Answer", description: "User-generated responses saved to be searchable by others." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "search-serp",
+    name: "Search & SERP",
+    description: "The search experience — from query to results page to the individual result types users encounter.",
+    subgroups: [
+      {
+        name: "Query & input",
+        objects: [
+          { id: "autocomplete", name: "Autocomplete", description: "Suggestions provided to a user as they type in search or chat." },
+          { id: "app-filters", name: "App filters", description: "Filters that narrow search results by source application." }
+        ]
+      },
+      {
+        name: "Results & display",
+        objects: [
+          { id: "serp", name: "SERP", description: "A collection of search results, filterable by a variety of metadata." },
+          { id: "search-result", name: "Search result", description: "A finding coming back from Glean's search engine." },
+          { id: "structured-result", name: "Structured result", description: "A search result with a defined schema or layout beyond plain text." },
+          { id: "cards", name: "Cards", description: "Visually distinct result modules on the search results page that group a kind of content or experience as a single unit." },
+          { id: "pins", name: "Pins", description: "Featured content that appears prominently in search results and recommendations." },
+          { id: "document-search", name: "Document", description: "Single item of content that Glean indexes and shows as one result." },
+          { id: "answers-search", name: "Answers", description: "User-generated responses saved to be searchable by others." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "assistant",
+    name: "Assistant",
+    description: "Glean's conversational AI interface — the components, interactions, and features that make up the chat experience.",
+    subgroups: [
+      {
+        name: "Core components",
+        objects: [
+          { id: "assistant-core", name: "Assistant", description: "Glean's conversational interface that answers questions and helps you complete work by finding and using information across your connected tools." },
+          { id: "chat-thread", name: "Chat thread", description: "Unit of interaction with Assistant that can contain user messages, tool calls, and agent runs. The thread lives under a title in chat history." },
+          { id: "composer", name: "Composer", description: "An input field with controls." },
+          { id: "response", name: "Response", description: "The message (or set of messages) that Assistant returns to the user after processing a query, including the final answer plus any visible reasoning, citations, images, or tool results." }
+        ]
+      },
+      {
+        name: "Intelligence & reasoning",
+        objects: [
+          { id: "thinking-steps", name: "Thinking steps", description: "The visible trace of Assistant's internal workflow—showing how it planned the task, which tools or apps it called, and what results it used to generate the final response." },
+          { id: "deep-research", name: "Deep research", description: "Specialized AI agent inside Glean Assistant that generates long-form, citation-rich reports synthesizing information from internal systems and the web." },
+          { id: "skill", name: "Skill", description: "Packaged instructions referenced on demand for AI to execute specific tasks, workflows, or follow specialized guidelines consistently." }
+        ]
+      },
+      {
+        name: "Integrations & extensions",
+        objects: [
+          { id: "apps-assistant", name: "Apps", description: "A connected third-party system (like Google Drive, Jira, or Salesforce) that Assistant can use to read or write data as part of a conversation." },
+          { id: "3p-apps-chat", name: "3P apps in chat", description: "Third-party applications that Glean Assistant can read from or take actions in directly from your chat conversation." },
+          { id: "feedback", name: "Thumbs (feedback)", description: "User feedback mechanism for rating Assistant responses." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "prism",
+    name: "Prism",
+    description: "A table-like artifact for tracking agent outputs against critical business questions — a persistent, structured lens on your data.",
+    subgroups: [
+      {
+        name: "Prism structure",
+        objects: [
+          { id: "prism-core", name: "Prism", description: "A table-like artifact which is a persistent interface to track agent outputs for critical questions about your business, which a user can define on their own. Offers observability into topics you care about." },
+          { id: "prism-view", name: "View", description: "An individual/particular 'view' of a Prism — an instance that may have filters applied on it." },
+          { id: "prism-entities", name: "Entities", description: "The main 'object' tracked in a Prism. E.g. Salesforce accounts → 'Accounts' are the primary entity." },
+          { id: "prism-columns", name: "Columns", description: "The vertical column in a Prism, connected to a datasource. Users can define it as a direct read value or a Glean prompt on top of it." },
+          { id: "prism-datasources", name: "Datasources", description: "The app/data source that powers a Prism and syncs with the data in the table." }
+        ]
+      },
+      {
+        name: "Prism intelligence",
+        objects: [
+          { id: "prism-chat", name: "Chat / assistant", description: "AI-powered chat in the sidebar for Prism viewers and creators." },
+          { id: "prism-interactions", name: "Interactions", description: "Every unit of data that is the source of truth for a Prism. Monitors interactions across apps — Gong calls, Salesforce interactions, Slack conversations, etc. These are 'rolled up' to form insights." },
+          { id: "prism-templates", name: "Templates (future)", description: "Pre-made templates for Prisms." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "protect",
+    name: "Glean Protect",
+    description: "Security, compliance, and governance controls that safeguard data and AI behavior across the platform.",
+    subgroups: [
+      {
+        name: "Security controls",
+        objects: [
+          { id: "sensitive-content", name: "Sensitive content", description: "Glean's data loss prevention feature that scans indexed content for overshared or externally exposed sensitive data and surfaces findings in reports and dashboards so security admins can review and remediate." },
+          { id: "ai-guardrails", name: "AI security guardrails", description: "Policies and controls that prevent AI from exposing or generating sensitive, non-compliant, or out-of-scope content across Glean experiences." }
+        ]
+      }
+    ]
+  },
+  {
+    id: "actions",
+    name: "Actions",
+    description: "The write-side of Glean — operations that let Assistant and agents do real work in external tools, not just retrieve information.",
+    subgroups: [
+      {
+        name: "Action system",
+        objects: [
+          { id: "action-pack", name: "Action pack", description: "A collection/bundle of actions from a shared application." },
+          { id: "actions-core", name: "Actions", description: "Reusable operations that let Assistant and agents do real work in your tools — not just answer questions. They are the 'tool calls' / workflow steps Glean can invoke to read or write data in external systems." },
+          { id: "parameters", name: "Parameters / parameter planning", description: "The variables the LLM generates for executing/specifying a given action." }
+        ]
+      }
+    ]
+  }
+];
+
+// ──────────────────────────────────────────────
+//  RELATIONSHIP MAP (inferred from descriptions)
+// ──────────────────────────────────────────────
+
+const relationships = [
+  // Under layers → Assistant
+  { from: "llm", to: "assistant-core", type: "powers", label: "powers" },
+  { from: "tokens", to: "llm", type: "constrains", label: "constrains" },
+  { from: "memories", to: "assistant-core", type: "personalizes", label: "personalizes" },
+  { from: "citations", to: "response", type: "enriches", label: "appear in" },
+  { from: "citations", to: "sources", type: "references", label: "references" },
+  { from: "knowledge-source-fund", to: "llm", type: "feeds", label: "feeds" },
+
+  // Graphs → Platform
+  { from: "knowledge-graph", to: "data-sources", type: "built-from", label: "built from" },
+  { from: "context-graph", to: "people", type: "models", label: "models" },
+  { from: "context-graph", to: "content", type: "models", label: "models" },
+  { from: "activity-graph", to: "user-teammate", type: "tracks", label: "tracks" },
+
+  // Protocols → Agents
+  { from: "mcp-server", to: "tools", type: "exposes", label: "exposes as" },
+  { from: "mcp-host", to: "mcp-server", type: "executes", label: "executes" },
+  { from: "a2a-server", to: "a2a-agent", type: "enables", label: "enables" },
+
+  // Data layer
+  { from: "connectors", to: "data-sources", type: "syncs", label: "syncs from" },
+  { from: "data-sources", to: "knowledge-graph", type: "feeds", label: "feeds into" },
+  { from: "data", to: "data-sources", type: "lives-in", label: "lives in" },
+
+  // FlexCredits
+  { from: "flexcredits", to: "deep-research", type: "pays-for", label: "pays for" },
+  { from: "flexcredits", to: "agents", type: "pays-for", label: "pays for" },
+
+  // Core product → Under layers
+  { from: "embedded-integrations", to: "app-integration", type: "embeds-into", label: "embeds into" },
+  { from: "browser-extension", to: "browser", type: "runs-in", label: "runs in" },
+  { from: "tools", to: "assistant-core", type: "used-by", label: "used by" },
+  { from: "tools", to: "actions-core", type: "invokes", label: "can invoke" },
+
+  // Signals
+  { from: "alerts", to: "trigger", type: "similar-to", label: "related to" },
+  { from: "notifications", to: "inbox", type: "delivered-to", label: "delivered to" },
+
+  // Tasks & Drafts
+  { from: "tasks-product", to: "psychic-task", type: "contains", label: "contains" },
+  { from: "drafts", to: "canvas", type: "stored-in", label: "can live in" },
+
+  // People → Platform
+  { from: "profile", to: "people", type: "represents", label: "represents" },
+  { from: "org-chart", to: "departments", type: "visualizes", label: "visualizes" },
+  { from: "org-chart", to: "teams", type: "visualizes", label: "visualizes" },
+  { from: "admin", to: "data-sources", type: "manages", label: "manages" },
+  { from: "moderator", to: "content", type: "oversees", label: "oversees" },
+  { from: "user-teammate", to: "assistant-core", type: "uses", label: "uses" },
+  { from: "user-teammate", to: "inbox", type: "has", label: "has" },
+
+  // Artifacts → Platform
+  { from: "canvas", to: "assistant-core", type: "collaborates-with", label: "collaborates with" },
+  { from: "glean-transcript", to: "meeting", type: "generated-from", label: "generated from" },
+  { from: "psychic-task", to: "activity-graph", type: "mines", label: "mines" },
+  { from: "announcement", to: "notifications", type: "triggers", label: "triggers" },
+  { from: "content", to: "search-result", type: "surfaces-as", label: "surfaces as" },
+
+  // Agents → Under layers & Platform
+  { from: "a2a-agent", to: "a2a-server", type: "uses", label: "connects via" },
+  { from: "3p-agent", to: "mcp-server", type: "uses", label: "may use" },
+  { from: "agent-orchestration", to: "sub-agent", type: "coordinates", label: "coordinates" },
+  { from: "trigger", to: "workflow-agent", type: "starts", label: "starts" },
+  { from: "trigger", to: "auto-mode-agent", type: "starts", label: "starts" },
+  { from: "instructions", to: "reasoning-agent", type: "defines", label: "defines" },
+  { from: "instructions", to: "workflow-agent", type: "defines", label: "defines" },
+  { from: "knowledge-source-agent", to: "knowledge-graph", type: "draws-from", label: "draws from" },
+  { from: "evals", to: "reasoning-agent", type: "measures", label: "measures" },
+  { from: "evals", to: "workflow-agent", type: "measures", label: "measures" },
+  { from: "insights-agents", to: "agent-library", type: "reports-on", label: "reports on" },
+  { from: "agent-library", to: "user-teammate", type: "available-to", label: "available to" },
+  { from: "tools", to: "reasoning-agent", type: "used-by", label: "used by" },
+  { from: "tools", to: "workflow-agent", type: "used-by", label: "used by" },
+
+  // Knowledge → Search
+  { from: "collection", to: "search-result", type: "surfaces-in", label: "surfaces in" },
+  { from: "go-links", to: "autocomplete", type: "appears-in", label: "appears in" },
+  { from: "spaces", to: "collection", type: "contains", label: "can contain" },
+  { from: "spaces", to: "chat-thread", type: "contains", label: "can contain" },
+  { from: "answer", to: "answers-search", type: "same-as", label: "same as" },
+
+  // Search internals
+  { from: "serp", to: "search-result", type: "contains", label: "contains" },
+  { from: "serp", to: "cards", type: "contains", label: "contains" },
+  { from: "serp", to: "structured-result", type: "contains", label: "contains" },
+  { from: "pins", to: "serp", type: "featured-in", label: "featured in" },
+  { from: "app-filters", to: "serp", type: "filters", label: "filters" },
+  { from: "document-search", to: "search-result", type: "is-a", label: "is a type of" },
+
+  // Assistant internals
+  { from: "chat-thread", to: "assistant-core", type: "lives-in", label: "lives in" },
+  { from: "composer", to: "chat-thread", type: "sends-to", label: "sends messages to" },
+  { from: "response", to: "chat-thread", type: "appears-in", label: "appears in" },
+  { from: "thinking-steps", to: "response", type: "precedes", label: "precedes" },
+  { from: "thinking-steps", to: "tools", type: "shows-calls-to", label: "shows calls to" },
+  { from: "deep-research", to: "assistant-core", type: "lives-in", label: "lives inside" },
+  { from: "deep-research", to: "citations", type: "produces", label: "produces" },
+  { from: "skill", to: "assistant-core", type: "extends", label: "extends" },
+  { from: "apps-assistant", to: "data-sources", type: "connects-to", label: "connects to" },
+  { from: "3p-apps-chat", to: "apps-assistant", type: "type-of", label: "is a type of" },
+  { from: "3p-apps-chat", to: "actions-core", type: "uses", label: "uses" },
+  { from: "feedback", to: "response", type: "rates", label: "rates" },
+
+  // Prism → Platform
+  { from: "prism-core", to: "prism-entities", type: "tracks", label: "tracks" },
+  { from: "prism-columns", to: "prism-datasources", type: "connected-to", label: "connected to" },
+  { from: "prism-datasources", to: "data-sources", type: "powered-by", label: "powered by" },
+  { from: "prism-chat", to: "assistant-core", type: "uses", label: "uses" },
+  { from: "prism-interactions", to: "prism-core", type: "feeds", label: "feeds" },
+  { from: "prism-view", to: "prism-core", type: "instance-of", label: "instance of" },
+  { from: "prism-templates", to: "prism-core", type: "scaffolds", label: "scaffolds" },
+
+  // Protect → Platform
+  { from: "sensitive-content", to: "data", type: "scans", label: "scans" },
+  { from: "sensitive-content", to: "admin", type: "reports-to", label: "reports to" },
+  { from: "ai-guardrails", to: "assistant-core", type: "constrains", label: "constrains" },
+  { from: "ai-guardrails", to: "reasoning-agent", type: "constrains", label: "constrains" },
+
+  // Actions → Platform
+  { from: "actions-core", to: "assistant-core", type: "used-by", label: "used by" },
+  { from: "actions-core", to: "data-sources", type: "writes-to", label: "writes to" },
+  { from: "action-pack", to: "actions-core", type: "bundles", label: "bundles" },
+  { from: "action-pack", to: "app-integration", type: "scoped-to", label: "scoped to" },
+  { from: "parameters", to: "actions-core", type: "specifies", label: "specifies" },
+  { from: "parameters", to: "llm", type: "generated-by", label: "generated by" },
+];
+
+// ──────────────────────────────────────────────
+//  HELPERS
+// ──────────────────────────────────────────────
+
+function getAllObjects() {
+  const all = [];
+  domains.forEach(d => {
+    d.subgroups.forEach(sg => {
+      sg.objects.forEach(obj => {
+        all.push({ ...obj, domain: d, subgroup: sg });
+      });
+    });
+  });
+  return all;
+}
+
+const allObjects = getAllObjects();
+const objectMap = {};
+allObjects.forEach(o => { objectMap[o.id] = o; });
+
+function getRelationships(objectId) {
+  const outgoing = relationships.filter(r => r.from === objectId);
+  const incoming = relationships.filter(r => r.to === objectId);
+  return { outgoing, incoming };
+}
+
+function getDomainForObject(objectId) {
+  for (const d of domains) {
+    for (const sg of d.subgroups) {
+      for (const obj of sg.objects) {
+        if (obj.id === objectId) return d;
+      }
+    }
+  }
+  return null;
+}
+
+function getSiblingsInSubgroup(objectId) {
+  for (const d of domains) {
+    for (const sg of d.subgroups) {
+      const match = sg.objects.find(o => o.id === objectId);
+      if (match) return sg.objects.filter(o => o.id !== objectId);
+    }
+  }
+  return [];
+}
+
+// ──────────────────────────────────────────────
+//  STATE
+// ──────────────────────────────────────────────
+
+let currentView = "overview"; // "overview" or "matrix"
+let currentDomain = null;     // null = show all, or a domain id
+let selectedObject = null;
+let searchQuery = "";
+
+// ──────────────────────────────────────────────
+//  RENDER: SIDEBAR
+// ──────────────────────────────────────────────
+
+function renderSidebar() {
+  const nav = document.getElementById("sidebarNav");
+  let html = `<div class="nav-section">
+    <div class="nav-section-header ${!currentDomain ? 'active' : ''}" data-domain="all">
+      <span class="arrow">▶</span> All objects
+      <span class="count">${allObjects.length}</span>
+    </div>
+  </div>`;
+
+  domains.forEach(d => {
+    const count = d.subgroups.reduce((sum, sg) => sum + sg.objects.length, 0);
+    const isActive = currentDomain === d.id;
+    const isExpanded = isActive;
+
+    html += `<div class="nav-section">
+      <div class="nav-section-header ${isActive ? 'active' : ''} ${isExpanded ? 'expanded' : ''}" data-domain="${d.id}">
+        <span class="arrow">▶</span> ${d.name}
+        <span class="count">${count}</span>
+      </div>
+      <div class="nav-items ${isExpanded ? 'show' : ''}">`;
+
+    d.subgroups.forEach(sg => {
+      sg.objects.forEach(obj => {
+        html += `<div class="nav-item ${selectedObject === obj.id ? 'active' : ''}" data-object="${obj.id}">${obj.name}</div>`;
+      });
+    });
+
+    html += `</div></div>`;
+  });
+
+  nav.innerHTML = html;
+
+  // Bind clicks
+  nav.querySelectorAll(".nav-section-header").forEach(el => {
+    el.addEventListener("click", () => {
+      const domainId = el.dataset.domain;
+      if (domainId === "all") {
+        currentDomain = null;
+      } else {
+        currentDomain = domainId;
+      }
+      selectedObject = null;
+      render();
+    });
+  });
+
+  nav.querySelectorAll(".nav-item").forEach(el => {
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectObject(el.dataset.object);
+    });
+  });
+}
+
+// ──────────────────────────────────────────────
+//  RENDER: BREADCRUMB
+// ──────────────────────────────────────────────
+
+function renderBreadcrumb() {
+  const bc = document.getElementById("breadcrumb");
+  let html = `<span data-nav="home">Object map</span>`;
+
+  if (currentDomain) {
+    const d = domains.find(d => d.id === currentDomain);
+    html += `<span class="sep">/</span><span class="current">${d.name}</span>`;
+  } else {
+    html += `<span class="sep">/</span><span class="current">Overview</span>`;
+  }
+
+  bc.innerHTML = html;
+  bc.querySelector("[data-nav='home']").addEventListener("click", () => {
+    currentDomain = null;
+    selectedObject = null;
+    render();
+  });
+}
+
+// ──────────────────────────────────────────────
+//  RENDER: DOMAIN VIEW
+// ──────────────────────────────────────────────
+
+function renderDomainView(domain) {
+  let html = `<div class="domain-view">`;
+  html += `<div class="domain-header">
+    <h2>${domain.name}</h2>
+    <p>${domain.description}</p>
+  </div>`;
+
+  domain.subgroups.forEach(sg => {
+    const filteredObjects = sg.objects.filter(o =>
+      !searchQuery || o.name.toLowerCase().includes(searchQuery) || (o.description && o.description.toLowerCase().includes(searchQuery))
+    );
+    if (filteredObjects.length === 0) return;
+
+    html += `<div class="subgroup">
+      <div class="subgroup-label">${sg.name}</div>
+      <div class="object-grid">`;
+
+    filteredObjects.forEach(obj => {
+      const rels = getRelationships(obj.id);
+      const relCount = rels.outgoing.length + rels.incoming.length;
+      html += `<div class="object-card ${selectedObject === obj.id ? 'selected' : ''}" data-object="${obj.id}">
+        <h3>${obj.name}</h3>
+        <p>${obj.description || '<em>No description yet</em>'}</p>
+        ${relCount > 0 ? `<span class="rel-count">${relCount} rel${relCount !== 1 ? 's' : ''}</span>` : ''}
+      </div>`;
+    });
+
+    html += `</div></div>`;
+  });
+
+  html += `</div>`;
+  return html;
+}
+
+// ──────────────────────────────────────────────
+//  RENDER: OVERVIEW (all domains)
+// ──────────────────────────────────────────────
+
+function renderOverview() {
+  let html = `<div class="all-objects-view">
+    <h2>Object map overview</h2>
+    <p>${allObjects.length} objects across ${domains.length} domains, with ${relationships.length} mapped relationships.</p>
+    <div class="stats-row">`;
+
+  domains.forEach(d => {
+    const count = d.subgroups.reduce((sum, sg) => sum + sg.objects.length, 0);
+    html += `<div class="stat-card" style="cursor:pointer" data-domain="${d.id}">
+      <div class="stat-num">${count}</div>
+      <div class="stat-label">${d.name}</div>
+    </div>`;
+  });
+
+  html += `</div>`;
+
+  // Show all domains as sections
+  domains.forEach(d => {
+    const filteredSubgroups = d.subgroups.map(sg => ({
+      ...sg,
+      objects: sg.objects.filter(o =>
+        !searchQuery || o.name.toLowerCase().includes(searchQuery) || (o.description && o.description.toLowerCase().includes(searchQuery))
+      )
+    })).filter(sg => sg.objects.length > 0);
+
+    if (filteredSubgroups.length === 0) return;
+
+    html += `<div style="margin-bottom: 32px;">
+      <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:12px;cursor:pointer" data-domain="${d.id}">
+        <h3 style="font-size:17px;font-weight:600;">${d.name}</h3>
+        <span style="font-size:12px;color:var(--text-secondary)">${d.description}</span>
+      </div>`;
+
+    filteredSubgroups.forEach(sg => {
+      html += `<div class="subgroup">
+        <div class="subgroup-label">${sg.name}</div>
+        <div class="object-grid">`;
+
+      sg.objects.forEach(obj => {
+        const rels = getRelationships(obj.id);
+        const relCount = rels.outgoing.length + rels.incoming.length;
+        html += `<div class="object-card ${selectedObject === obj.id ? 'selected' : ''}" data-object="${obj.id}">
+          <h3>${obj.name}</h3>
+          <p>${obj.description || '<em>No description yet</em>'}</p>
+          ${relCount > 0 ? `<span class="rel-count">${relCount} rel${relCount !== 1 ? 's' : ''}</span>` : ''}
+        </div>`;
+      });
+
+      html += `</div></div>`;
+    });
+
+    html += `</div>`;
+  });
+
+  html += `</div>`;
+  return html;
+}
+
+// ──────────────────────────────────────────────
+//  RENDER: MATRIX VIEW
+// ──────────────────────────────────────────────
+
+function renderMatrix() {
+  let html = `<div class="all-objects-view">
+    <h2>Relationship matrix</h2>
+    <p>Cross-domain connections between object groups. Click a cell to explore.</p>
+    <div class="matrix-section">
+      <table class="matrix-table">
+        <thead><tr><th></th>`;
+
+  domains.forEach(d => { html += `<th>${d.name.replace(/&/g, '&amp;')}</th>`; });
+  html += `</tr></thead><tbody>`;
+
+  domains.forEach(dFrom => {
+    html += `<tr><th>${dFrom.name.replace(/&/g, '&amp;')}</th>`;
+    domains.forEach(dTo => {
+      // Count relationships from objects in dFrom to objects in dTo
+      const fromIds = new Set();
+      dFrom.subgroups.forEach(sg => sg.objects.forEach(o => fromIds.add(o.id)));
+      const toIds = new Set();
+      dTo.subgroups.forEach(sg => sg.objects.forEach(o => toIds.add(o.id)));
+
+      let count = 0;
+      relationships.forEach(r => {
+        if ((fromIds.has(r.from) && toIds.has(r.to)) || (fromIds.has(r.to) && toIds.has(r.from))) {
+          count++;
+        }
+      });
+
+      if (count > 0) {
+        html += `<td class="has-rels" data-from="${dFrom.id}" data-to="${dTo.id}">${count}</td>`;
+      } else {
+        html += `<td>—</td>`;
+      }
+    });
+    html += `</tr>`;
+  });
+
+  html += `</tbody></table></div></div>`;
+  return html;
+}
+
+// ──────────────────────────────────────────────
+//  RENDER: DETAIL PANEL
+// ──────────────────────────────────────────────
+
+function renderDetailPanel() {
+  const panel = document.querySelector(".detail-panel") || createDetailPanel();
+
+  if (!selectedObject) {
+    panel.classList.remove("open");
+    return;
+  }
+
+  const obj = objectMap[selectedObject];
+  if (!obj) { panel.classList.remove("open"); return; }
+
+  const domain = getDomainForObject(obj.id);
+  const rels = getRelationships(obj.id);
+  const siblings = getSiblingsInSubgroup(obj.id);
+
+  let html = `<div class="detail-header">
+    <button class="detail-close" id="detailClose">&times;</button>
+    <span class="detail-domain-tag">${domain ? domain.name : ''}</span>
+    <h2>${obj.name}</h2>
+    <div class="subgroup-tag">${obj.subgroup ? obj.subgroup.name : ''}</div>
+  </div>
+  <div class="detail-body">`;
+
+  // Description
+  html += `<div class="detail-section">
+    <h4>Description</h4>
+    ${obj.description ? `<p>${obj.description}</p>` : '<p class="no-desc">No description defined yet.</p>'}
+  </div>`;
+
+  // Relationships
+  if (rels.outgoing.length > 0 || rels.incoming.length > 0 || siblings.length > 0) {
+    html += `<div class="detail-section"><h4>Relationships</h4>`;
+
+    if (rels.outgoing.length > 0) {
+      html += `<div class="rel-group">
+        <div class="rel-group-label uses-label"><span class="dot"></span> This object connects to</div>
+        <div class="rel-chips">`;
+      rels.outgoing.forEach(r => {
+        const target = objectMap[r.to];
+        const targetDomain = target ? getDomainForObject(r.to) : null;
+        if (target) {
+          html += `<div class="rel-chip" data-object="${r.to}" title="${r.label}">
+            ${target.name}
+            ${targetDomain && targetDomain.id !== domain?.id ? `<span class="chip-domain">${targetDomain.name}</span>` : ''}
+          </div>`;
+        }
+      });
+      html += `</div></div>`;
+    }
+
+    if (rels.incoming.length > 0) {
+      html += `<div class="rel-group">
+        <div class="rel-group-label used-by-label"><span class="dot"></span> Connected from</div>
+        <div class="rel-chips">`;
+      rels.incoming.forEach(r => {
+        const source = objectMap[r.from];
+        const sourceDomain = source ? getDomainForObject(r.from) : null;
+        if (source) {
+          html += `<div class="rel-chip" data-object="${r.from}" title="${r.label}">
+            ${source.name}
+            ${sourceDomain && sourceDomain.id !== domain?.id ? `<span class="chip-domain">${sourceDomain.name}</span>` : ''}
+          </div>`;
+        }
+      });
+      html += `</div></div>`;
+    }
+
+    if (siblings.length > 0) {
+      html += `<div class="rel-group">
+        <div class="rel-group-label sibling-label"><span class="dot"></span> In the same group</div>
+        <div class="rel-chips">`;
+      siblings.forEach(s => {
+        html += `<div class="rel-chip" data-object="${s.id}">${s.name}</div>`;
+      });
+      html += `</div></div>`;
+    }
+
+    html += `</div>`;
+  }
+
+  html += `</div>`;
+  panel.innerHTML = html;
+  panel.classList.add("open");
+
+  // Bind close
+  panel.querySelector("#detailClose").addEventListener("click", () => {
+    selectedObject = null;
+    render();
+  });
+
+  // Bind relationship chips
+  panel.querySelectorAll(".rel-chip[data-object]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      selectObject(chip.dataset.object);
+    });
+  });
+}
+
+function createDetailPanel() {
+  const panel = document.createElement("div");
+  panel.className = "detail-panel";
+  document.querySelector(".content-area").appendChild(panel);
+  return panel;
+}
+
+// ──────────────────────────────────────────────
+//  SELECTION
+// ──────────────────────────────────────────────
+
+function selectObject(objectId) {
+  selectedObject = objectId;
+  // Navigate to the object's domain
+  const domain = getDomainForObject(objectId);
+  if (domain) currentDomain = domain.id;
+  render();
+}
+
+// ──────────────────────────────────────────────
+//  MAIN RENDER
+// ──────────────────────────────────────────────
+
+function render() {
+  renderSidebar();
+  renderBreadcrumb();
+
+  const area = document.getElementById("contentArea");
+
+  // Remove old detail panel if exists
+  const oldPanel = area.querySelector(".detail-panel");
+
+  let mainHtml = "";
+  if (currentView === "matrix") {
+    mainHtml = renderMatrix();
+  } else if (currentDomain) {
+    const domain = domains.find(d => d.id === currentDomain);
+    mainHtml = renderDomainView(domain);
+  } else {
+    mainHtml = renderOverview();
+  }
+
+  area.innerHTML = mainHtml + '<div class="detail-panel"></div>';
+
+  // Bind object card clicks
+  area.querySelectorAll(".object-card").forEach(card => {
+    card.addEventListener("click", () => {
+      selectObject(card.dataset.object);
+    });
+  });
+
+  // Bind stat cards (navigate to domain)
+  area.querySelectorAll(".stat-card[data-domain]").forEach(card => {
+    card.addEventListener("click", () => {
+      currentDomain = card.dataset.domain;
+      currentView = "overview";
+      selectedObject = null;
+      render();
+    });
+  });
+
+  // Bind domain headers
+  area.querySelectorAll("[data-domain]").forEach(el => {
+    if (el.classList.contains("stat-card")) return;
+    if (el.tagName === "TD") return;
+    el.addEventListener("click", () => {
+      currentDomain = el.dataset.domain;
+      currentView = "overview";
+      selectedObject = null;
+      render();
+    });
+  });
+
+  // Matrix cell clicks
+  area.querySelectorAll(".has-rels").forEach(cell => {
+    cell.addEventListener("click", () => {
+      currentDomain = cell.dataset.from;
+      currentView = "overview";
+      render();
+    });
+  });
+
+  renderDetailPanel();
+
+  // Update view toggles
+  document.querySelectorAll(".view-toggle").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.view === currentView);
+  });
+}
+
+// ──────────────────────────────────────────────
+//  INIT
+// ──────────────────────────────────────────────
+
+// View toggles
+document.querySelectorAll(".view-toggle").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentView = btn.dataset.view;
+    selectedObject = null;
+    render();
+  });
+});
+
+// Search
+document.getElementById("search").addEventListener("input", (e) => {
+  searchQuery = e.target.value.toLowerCase().trim();
+  render();
+  // Re-focus search after render
+  document.getElementById("search").focus();
+});
+
+render();
+</script>
+
+</body>
+</html>
